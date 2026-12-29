@@ -1,0 +1,42 @@
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Mon EDT DFGSM2</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7fb;--c:#fff;--t:#172033;--a:#3654c9}
+@media(prefers-color-scheme:dark){:root{--bg:#141824;--c:#1f2536;--t:#e8ebf5;--a:#8ea4ff}}
+body{font:14px system-ui;margin:0;padding:16px;background:var(--bg);color:var(--t)}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,select,input[type=search]{font:inherit;padding:6px 10px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+h2{font-size:14px;text-transform:capitalize}
+details{background:var(--c);border-left:4px solid var(--a);padding:8px;margin-bottom:8px;overflow-wrap:anywhere}
+details.d{border-left-style:dashed;border-color:#d98a00}
+</style>
+<h1>Mon EDT, groupe 18</h1>
+<nav><button id="p" aria-label="Semaine précédente">‹</button><select id="s" aria-label="Semaine"></select>
+<button id="n" aria-label="Semaine suivante">›</button><button id="now">Cette semaine</button>
+<input type="search" id="q" placeholder="Filtrer (UE, salle…)">
+<label><input type="checkbox" id="x" checked> Cours à vérifier</label><a href="edt.ics" style="color:var(--a)">Fichier .ics</a></nav>
+<p id="info"></p><main id="g"></main>
+<script>
+const D=__DATA__, $=i=>document.getElementById(i);
+const date=s=>new Date(s+'T12:00'), iso=d=>d.toLocaleDateString('sv');
+const add=(p,t,txt)=>{const e=document.createElement(t);if(txt)e.textContent=txt;p.append(e);return e};
+D.semaines.forEach((w,i)=>add($('s'),'option','Semaine du '+date(w).toLocaleDateString('fr')).value=i);
+function courant(){const t=iso(new Date());let i=0;D.semaines.forEach((w,k)=>{if(w<=t)i=k});return i}
+function draw(){
+  const w=D.semaines[$('s').value], q=$('q').value.toLowerCase(), g=$('g');g.textContent='';
+  for(let k=0;k<6;k++){
+    const d=date(w);d.setDate(d.getDate()+k);
+    const ev=D.events.filter(e=>e.date===iso(d)&&($('x').checked||!e.doute)&&JSON.stringify(e).toLowerCase().includes(q));
+    if(k===5&&!ev.length)continue;
+    const col=add(g,'section');add(col,'h2',d.toLocaleDateString('fr',{weekday:'long',day:'numeric',month:'short'}));
+    ev.forEach(e=>{const c=add(col,'details');if(e.doute)c.className='d';
+      add(c,'summary',`${e.debut}-${e.fin} ${e.ue} ${e.salle}${e.rattrapage?' (rattrapage)':''}`);
+      [e.type,e.memo,e.profs,e.groups.join(', ')].filter(Boolean).forEach(x=>add(c,'div',x))});
+    if(!ev.length)add(col,'p','Aucun cours affiché');
+  }
+  $('info').textContent=(D.lues.includes(w)?'':'Semaine pas encore publiée ou non lue. ')+'Mis à jour le '+D.maj;
+}
+const go=i=>{$('s').value=Math.max(0,Math.min(D.semaines.length-1,i));draw()};
+$('p').onclick=()=>go(+$('s').value-1);$('n').onclick=()=>go(+$('s').value+1);
+$('now').onclick=()=>go(courant());$('s').onchange=$('q').oninput=$('x').onchange=draw;go(courant());
+</script></html>

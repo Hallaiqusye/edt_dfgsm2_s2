@@ -1,0 +1,8 @@
+Test sur ton PC :
+  pip install playwright beautifulsoup4
+  playwright install chromium
+  python edt.py --full      puis ouvre public/index.html
+Mise à jour automatique :
+  1. Crée un dépôt GitHub et mets-y tout ce dossier (y compris .github).
+  2. Settings > Pages > Source : GitHub Actions.
+  3. Onglet Actions > EDT quotidien > Run workflow.
