@@ -38,6 +38,16 @@ def classer(ev):
         return "oui" if PARCOURS in p else "doute"
     return "oui" if not gr or TD in gr else "non"
 
+# note sur chaque cours la couleur de fond la plus étendue affichée par la fac
+COULEURS = """() => document.querySelectorAll('.EmploiDuTemps_Element').forEach(el => {
+  let best = '', aire = 0;
+  for (const x of [el, ...el.querySelectorAll('*')]) {
+    const c = getComputedStyle(x).backgroundColor, a = x.offsetWidth * x.offsetHeight;
+    if (c !== 'rgba(0, 0, 0, 0)' && c !== 'rgb(255, 255, 255)' && a > aire) { best = c; aire = a; }
+  }
+  el.dataset.bg = best;
+})"""
+
 def parser(html):
     from bs4 import BeautifulSoup
     out = []
@@ -65,20 +75,18 @@ def parser(html):
         memo = el.select_one(".contenuMemo")
         memo = (memo.get("title") or memo.get_text(" ", strip=True)) if memo else ""
         coul = el.select_one(".blocCouleur")
-        if len(groups) > 1 and len(groups) == len(salles):
-            for g, s in zip(groups, salles):
-                if re.search(rf"(?i)^gr\s*0*{TD}(?!\d)", g):
-                    salles = [s]
-        salle_pbl = [x for x in salles if x.endswith(f"/{PBL}")]
-        if "PBL" in ue and salle_pbl:
-            salles = salle_pbl
+        tds = [g for g in groups if re.match(r"(?i)gr\s*\d", g)]
+        if len(tds) > 1 and len(tds) == len(salles):     # salles dans l'ordre des groupes
+            for g, sal in list(zip(tds, salles)):
+                if re.match(rf"(?i)gr\s*0*{TD}(?!\d)", g):
+                    salles = [sal]
         if "anglais" in norm(ue) and ANGLAIS_SALLE in salles and any(
                 norm(g).replace(" ", "") == f"dmgr{ANGLAIS}" for g in groups):
             salles = [ANGLAIS_SALLE]
         out.append(dict(date=jour.isoformat(), debut=f"{int(m[2]):02}:{m[3]}", fin=f"{int(m[4]):02}:{m[5]}",
             ue=ue or "Enseignement", memo=memo, groups=groups, salle=", ".join(salles),
             profs=", ".join(dict.fromkeys(profs)),
-            type=coul.parent.get_text(strip=True) if coul else "",
+            couleur=el.get("data-bg", ""), type=coul.parent.get_text(strip=True) if coul else "",
             rattrapage=bool(el.select_one(".bandeau-rattr"))))
     return out
 
@@ -114,6 +122,7 @@ def scraper(cache, full):
             page.locator(f'[id="{i}"]').click(force=True)
             for _ in range(8):           # attend que la grille change
                 page.wait_for_timeout(1000)
+                page.evaluate(COULEURS)
                 evs = parser(page.content())
                 sem = lundi(evs[0]["date"]) if evs else None
                 if sem not in vus:
