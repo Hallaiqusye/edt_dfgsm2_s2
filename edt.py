@@ -48,6 +48,37 @@ COULEURS = """() => document.querySelectorAll('.EmploiDuTemps_Element').forEach(
   el.dataset.bg = best;
 })"""
 
+# repère les onglets « 1 2 3 » des cours superposés
+ONGLETS = """() => {
+  document.querySelectorAll('[data-onglet]').forEach(x => x.removeAttribute('data-onglet'));
+  let n = 0;
+  document.querySelectorAll('.conteneur-multiple, .conteneur-multiple *').forEach(x => {
+    if (!x.children.length && /^[1-9]$/.test(x.textContent.trim()) && !x.closest('.EmploiDuTemps_Element:not(.conteneur-multiple)'))
+      x.dataset.onglet = n++;
+  });
+  return n;
+}"""
+
+def lire(page, cache):
+    """Lit la semaine affichée, puis ouvre chaque onglet de cours superposés."""
+    def visible():
+        page.evaluate(COULEURS)
+        return parser(page.content())
+    evs = visible()
+    n = page.evaluate(ONGLETS)
+    bloc = page.locator(".conteneur-multiple")
+    if bloc.count():       # échantillon pour diagnostiquer si un cours manque encore
+        cache["debug"] = dict(onglets=n, html=bloc.first.evaluate("x => x.parentElement.outerHTML")[:6000])
+    for k in range(n):
+        page.evaluate(ONGLETS)
+        onglet = page.locator(f'[data-onglet="{k}"]')
+        if onglet.count():
+            onglet.click(force=True)
+            page.wait_for_timeout(500)
+            evs += visible()
+    uniques = {json.dumps({**e, "couleur": ""}, sort_keys=True): e for e in evs}
+    return list(uniques.values())
+
 def parser(html):
     from bs4 import BeautifulSoup
     out = []
@@ -122,7 +153,6 @@ def scraper(cache, full):
             page.locator(f'[id="{i}"]').click(force=True)
             for _ in range(8):           # attend que la grille change
                 page.wait_for_timeout(1000)
-                page.evaluate(COULEURS)
                 evs = parser(page.content())
                 sem = lundi(evs[0]["date"]) if evs else None
                 if sem not in vus:
@@ -131,6 +161,7 @@ def scraper(cache, full):
                 continue                 # semaine vide : on garde le cache
             vus.add(sem)
             connus[i] = sem
+            evs = lire(page, cache)
             if S2_DEBUT.isoformat() <= sem <= S2_FIN.isoformat():
                 cache["semaines"][sem] = evs
                 print("ok", sem, len(evs))
@@ -175,6 +206,7 @@ def generer(cache):
 
 if __name__ == "__main__":
     cache = json.loads(CACHE.read_text("utf-8")) if CACHE.exists() else {"index": {}, "semaines": {}}
-    scraper(cache, "--full" in sys.argv or not cache["index"] or date.today().weekday() == 6)
+    scraper(cache, cache.get("v") != 2 or "--full" in sys.argv or not cache["index"] or date.today().weekday() == 6)
+    cache["v"] = 2
     CACHE.write_text(json.dumps(cache, ensure_ascii=False), "utf-8")
     generer(cache)
